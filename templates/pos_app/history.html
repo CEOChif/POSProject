@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transaction History</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --brand: #22c55e; /* emerald-500 */
+      --brand-600: #16a34a;
+      --bg-soft: #eaf7f0; /* soft mint background */
+    }
+    body { font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; }
+    .glass { background: #fff; box-shadow: 0 10px 25px rgba(0,0,0,.08); border-radius: 18px; }
+    .date-card { transition: all 0.2s ease; cursor: pointer; }
+    .date-card:hover { transform: translateY(-2px); box-shadow: 0 15px 35px rgba(0,0,0,.12); }
+  </style>
+</head>
+<body class="min-h-screen bg-[var(--bg-soft)] p-6">
+  <div class="max-w-6xl mx-auto">
+    <!-- Header -->
+    <div class="glass p-6 mb-6">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg bg-[var(--brand)]/10 grid place-items-center text-[var(--brand)] font-bold">📊</div>
+          <h1 class="text-2xl font-bold text-gray-800">Transaction History</h1>
+        </div>
+        <a href="{% url 'index' %}" class="text-[var(--brand)] hover:underline">← Back to POS</a>
+      </div>
+
+      <!-- Date Range Filter -->
+      <div class="flex items-center gap-4">
+        <div class="flex items-center gap-2">
+          <label class="text-sm font-medium text-gray-700">From:</label>
+          <input type="date" id="start-date" value="{{ start_date|date:'Y-m-d' }}" 
+                 class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-sm font-medium text-gray-700">To:</label>
+          <input type="date" id="end-date" value="{{ end_date|date:'Y-m-d' }}" 
+                 class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <button onclick="filterByDate()" class="bg-[var(--brand)] hover:bg-[var(--brand-600)] text-white px-4 py-2 rounded-lg text-sm font-medium">
+          Filter
+        </button>
+        <button onclick="exportHistory()" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+          Export CSV
+        </button>
+      </div>
+    </div>
+
+    <!-- Daily Summary Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      {% for day in daily_sales %}
+      <div class="date-card glass p-4" onclick="showDayDetails('{{ day.date }}')">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-lg font-semibold text-gray-800">
+            {{ day.date|date:"M d, Y" }}
+          </div>
+          <div class="text-xs text-gray-500">
+            {{ day.transaction_count }} transaction{{ day.transaction_count|pluralize }}
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between text-sm">
+            <span class="text-gray-600">Total Sales:</span>
+            <span class="font-semibold text-[var(--brand)]">${{ day.total_sales|floatformat:2 }}</span>
+          </div>
+          <div class="flex justify-between text-sm">
+            <span class="text-gray-600">Tax:</span>
+            <span class="text-gray-800">${{ day.total_tax|floatformat:2 }}</span>
+          </div>
+          <div class="flex justify-between text-sm">
+            <span class="text-gray-600">Discount:</span>
+            <span class="text-red-600">-${{ day.total_discount|floatformat:2 }}</span>
+          </div>
+        </div>
+      </div>
+      {% empty %}
+      <div class="col-span-full glass p-8 text-center">
+        <div class="text-gray-500 text-lg">No transactions found for the selected date range.</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Transaction Details Modal -->
+  <div id="transaction-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+    <div class="glass max-w-4xl w-full max-h-[80vh] overflow-hidden">
+      <div class="p-6 border-b border-gray-200">
+        <div class="flex items-center justify-between">
+          <h2 id="modal-title" class="text-xl font-semibold text-gray-800">Transaction Details</h2>
+          <button onclick="closeModal()" class="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+        </div>
+      </div>
+      
+      <div class="p-6 overflow-y-auto max-h-[60vh]">
+        <div id="transaction-list" class="space-y-4">
+          <!-- Transactions will be loaded here -->
+        </div>
+        
+        <div id="day-summary" class="mt-6 pt-4 border-t border-gray-200">
+          <!-- Day summary will be shown here -->
+        </div>
+      </div>
+      
+      <div class="p-6 border-t border-gray-200 flex justify-between">
+        <button onclick="exportDayHistory()" class="bg-[var(--brand)] hover:bg-[var(--brand-600)] text-white px-4 py-2 rounded-lg text-sm font-medium">
+          Export This Day
+        </button>
+        <button onclick="closeModal()" class="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentDate = null;
+    let currentTransactions = [];
+
+    function filterByDate() {
+      const startDate = document.getElementById('start-date').value;
+      const endDate = document.getElementById('end-date').value;
+      
+      if (!startDate || !endDate) {
+        alert('Please select both start and end dates');
+        return;
+      }
+      
+      window.location.href = `{% url 'history' %}?start_date=${startDate}&end_date=${endDate}`;
+    }
+
+    function exportHistory() {
+      const startDate = document.getElementById('start-date').value;
+      const endDate = document.getElementById('end-date').value;
+      
+      if (!startDate || !endDate) {
+        alert('Please select both start and end dates');
+        return;
+      }
+      
+      window.open(`{% url 'export_history' %}?start_date=${startDate}&end_date=${endDate}`, '_blank');
+    }
+
+    function exportDayHistory() {
+      if (!currentDate) return;
+      
+      window.open(`{% url 'export_history' %}?start_date=${currentDate}&end_date=${currentDate}`, '_blank');
+    }
+
+    function showDayDetails(date) {
+      currentDate = date;
+      const modal = document.getElementById('transaction-modal');
+      const title = document.getElementById('modal-title');
+      const list = document.getElementById('transaction-list');
+      const summary = document.getElementById('day-summary');
+      
+      title.textContent = `Transactions for ${new Date(date).toLocaleDateString('en-US', { 
+        year: 'numeric', 
+        month: 'long', 
+        day: 'numeric' 
+      })}`;
+      
+      list.innerHTML = '<div class="text-center py-8"><div class="text-gray-500">Loading...</div></div>';
+      modal.classList.remove('hidden');
+      
+      fetch(`{% url 'history_detail' 'PLACEHOLDER' %}`.replace('PLACEHOLDER', date))
+        .then(response => response.json())
+        .then(data => {
+          currentTransactions = data.transactions;
+          displayTransactions(data.transactions);
+          displayDaySummary(data.transactions);
+        })
+        .catch(error => {
+          console.error('Error:', error);
+          list.innerHTML = '<div class="text-center py-8"><div class="text-red-500">Error loading transactions</div></div>';
+        });
+    }
+
+    function displayTransactions(transactions) {
+      const list = document.getElementById('transaction-list');
+      
+      if (transactions.length === 0) {
+        list.innerHTML = '<div class="text-center py-8"><div class="text-gray-500">No transactions found for this day.</div></div>';
+        return;
+      }
+      
+      list.innerHTML = transactions.map(transaction => `
+        <div class="border border-gray-200 rounded-lg p-4">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-3">
+              <div class="text-sm font-medium text-gray-800">${transaction.timestamp}</div>
+              <div class="text-sm text-gray-500">${transaction.cashier}</div>
+              <div class="text-sm text-gray-500">${transaction.payment_method}</div>
+            </div>
+            <div class="text-lg font-semibold text-[var(--brand)]">$${transaction.total.toFixed(2)}</div>
+          </div>
+          
+          <div class="space-y-2">
+            ${transaction.items.map(item => `
+              <div class="flex justify-between text-sm">
+                <span>${item.name} x${item.quantity}</span>
+                <span>$${(item.price * item.quantity).toFixed(2)}</span>
+              </div>
+            `).join('')}
+          </div>
+          
+          <div class="mt-3 pt-3 border-t border-gray-100 space-y-1">
+            <div class="flex justify-between text-sm">
+              <span class="text-gray-600">Subtotal:</span>
+              <span>$${transaction.subtotal.toFixed(2)}</span>
+            </div>
+            <div class="flex justify-between text-sm">
+              <span class="text-gray-600">Tax:</span>
+              <span>$${transaction.tax.toFixed(2)}</span>
+            </div>
+            <div class="flex justify-between text-sm">
+              <span class="text-gray-600">Discount:</span>
+              <span class="text-red-600">-$${transaction.discount.toFixed(2)}</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function displayDaySummary(transactions) {
+      const summary = document.getElementById('day-summary');
+      
+      const totals = transactions.reduce((acc, transaction) => {
+        acc.subtotal += transaction.subtotal;
+        acc.tax += transaction.tax;
+        acc.discount += transaction.discount;
+        acc.total += transaction.total;
+        return acc;
+      }, { subtotal: 0, tax: 0, discount: 0, total: 0 });
+      
+      summary.innerHTML = `
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div class="text-center">
+            <div class="text-2xl font-bold text-[var(--brand)]">$${totals.total.toFixed(2)}</div>
+            <div class="text-sm text-gray-600">Total Sales</div>
+          </div>
+          <div class="text-center">
+            <div class="text-xl font-semibold text-gray-800">${transactions.length}</div>
+            <div class="text-sm text-gray-600">Transactions</div>
+          </div>
+          <div class="text-center">
+            <div class="text-lg font-medium text-gray-800">$${totals.tax.toFixed(2)}</div>
+            <div class="text-sm text-gray-600">Total Tax</div>
+          </div>
+          <div class="text-center">
+            <div class="text-lg font-medium text-red-600">$${totals.discount.toFixed(2)}</div>
+            <div class="text-sm text-gray-600">Total Discount</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function closeModal() {
+      document.getElementById('transaction-modal').classList.add('hidden');
+      currentDate = null;
+      currentTransactions = [];
+    }
+
+    // Close modal when clicking outside
+    document.getElementById('transaction-modal').addEventListener('click', function(e) {
+      if (e.target === this) {
+        closeModal();
+      }
+    });
+  </script>
+</body>
+</html>
+

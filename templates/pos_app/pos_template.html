@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>POS</title>
+  <script src="https://cdn.tailwindcss.com" defer></script>
+  <style>
+    :root {
+      --brand: #22c55e; /* emerald-500 */
+      --brand-600: #16a34a;
+      --bg-soft: #eaf7f0; /* soft mint background */
+    }
+    body { font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; }
+    .glass { background: #fff; box-shadow: 0 10px 25px rgba(0,0,0,.08); border-radius: 18px; }
+    .chip { border: 1px solid #e5e7eb; }
+    .chip.active { border-color: var(--brand); color: var(--brand); background: #ecfdf5; }
+    .add-btn { background: linear-gradient(90deg, var(--brand), #10b981); color: #fff; }
+    .add-btn:hover { filter: brightness(0.95); }
+    .primary-action { background: linear-gradient(90deg, var(--brand), #10b981); color: #fff; }
+    .primary-action:hover { filter: brightness(0.95); }
+  </style>
+</head>
+<body class="min-h-screen bg-[var(--bg-soft)] p-6">
+  <div class="max-w-[1400px] mx-auto grid grid-cols-1 xl:grid-cols-[240px,1fr,380px] gap-6">
+
+    <!-- Sidebar -->
+    <aside class="glass p-5 flex flex-col h-full min-h-[80vh]">
+      <div class="flex items-center gap-2 mb-8">
+        <div class="w-9 h-9 rounded-lg bg-[var(--brand)]/10 grid place-items-center text-[var(--brand)] font-bold">🍴</div>
+        <div class="font-bold text-lg">N02221298Y</div>
+      </div>
+      <nav class="space-y-1 text-gray-700 flex-1">
+        <a class="flex items-center gap-3 px-3 py-2 rounded-lg bg-[var(--brand)]/10 text-[var(--brand)] font-semibold" href="{% url 'index' %}">Home</a>
+        <a class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-50" href="{% url 'settings' %}">Settings</a>
+        <a class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-50" href="{% url 'history' %}">History</a>
+        <a class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-50" href="#">Help Center</a>
+      </nav>
+      <form method="post" action="{% url 'logout' %}" class="mt-6 w-full text-left">
+        {% csrf_token %}
+        <button type="submit" class="w-full text-left px-3 py-2 text-gray-500 hover:text-gray-700 bg-transparent border-none cursor-pointer">
+          ⏻ Logout
+        </button>
+      </form>
+    </aside>
+
+    <!-- Main content -->
+    <main class="glass p-6">
+      <!-- Top bar -->
+      <div class="flex flex-col md:flex-row md:items-center gap-3 md:gap-6">
+        <div class="flex-1">
+          <div class="relative">
+            <input type="text" id="search-input" placeholder="Search menu" class="w-full bg-gray-50 border border-gray-200 rounded-xl py-3 pl-11 pr-4 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/30" />
+            <svg class="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z"/></svg>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="text-right">
+            <div class="text-sm font-semibold">{{ request.user.get_full_name|default:request.user.username }}</div>
+            <div class="text-xs text-gray-500">Clocked In</div>
+          </div>
+          {% if profile_image_url %}
+          <img class="w-10 h-10 rounded-full object-cover" src="{{ profile_image_url }}" alt="user" />
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Categories (from DB) -->
+      <div class="mt-6">
+        <div class="text-gray-800 font-semibold mb-3">Category</div>
+        <div id="category-bar" class="flex flex-wrap gap-3">
+          <button class="chip px-4 py-2 rounded-xl text-sm active" data-category="All">All</button>
+          {% for c in categories %}
+          <button class="chip px-4 py-2 rounded-xl text-sm" data-category="{{ c.name }}">{{ c.name }}</button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Products -->
+      <section class="mt-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-xl md:text-2xl font-semibold text-gray-800">Products</h2>
+        </div>
+        <div id="product-list" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
+          {% for product in products %}
+          <div class="bg-white border border-gray-100 rounded-2xl p-4 hover:shadow-md transition product-card flex flex-col"
+               data-category="{{ product.category }}"
+               data-name="{{ product.name }}">
+            <div class="w-20 h-20 rounded-full bg-gray-100 mx-auto grid place-items-center text-gray-400 text-xl mb-3">🍔</div>
+            <div class="text-center">
+              <div class="font-semibold text-gray-800 leading-snug">{{ product.name }}</div>
+              <div class="text-xs text-gray-500">SKU: {{ product.sku }}</div>
+              <div class="mt-1 font-semibold text-gray-900">${{ product.price }}</div>
+            </div>
+            <div class="mt-4 flex justify-center">
+              <button class="add-btn flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold shadow" data-sku="{{ product.sku|escape }}" data-name="{{ product.name|escape }}" data-price="{{ product.price }}" onclick="addToCart(this)">
+                <span class="grid place-items-center w-5 h-5 rounded-full bg-white/20">+</span>
+                <span>ADD</span>
+              </button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+    </main>
+
+    <!-- Order details / Cart -->
+    <aside class="glass p-6 flex flex-col">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-xl font-semibold text-gray-800">Details</h3>
+        <div class="w-9 h-9 rounded-full bg-gray-100 grid place-items-center text-gray-500">IE</div>
+      </div>
+
+
+      <div class="border rounded-xl divide-y bg-gray-50/60 overflow-hidden flex-1 min-h-[300px]">
+        <!-- Cart List -->
+        <div id="cart-list" class="max-h-[50vh] overflow-auto p-3">
+          <p id="empty-cart-message" class="text-gray-500 text-sm">Your cart is empty.</p>
+        </div>
+      </div>
+
+      <div class="mt-4 space-y-1 text-sm">
+        <div class="flex justify-between"><span class="text-gray-600">Sub Total</span><span id="cart-subtotal" class="font-semibold">$0.00</span></div>
+        <div class="flex justify-between"><span class="text-gray-600">Discount</span><span id="cart-discount" class="font-semibold">$0.00</span></div>
+        <div class="flex justify-between"><span class="text-gray-600">Tax</span><span id="cart-tax" class="font-semibold">$0.00</span></div>
+        <div class="border-t pt-2 mt-2 flex justify-between text-lg font-bold"><span>Total</span><span id="cart-total">$0.00</span></div>
+      </div>
+
+
+
+      <button id="checkout-btn" class="primary-action mt-3 w-full py-3 rounded-xl text-white font-semibold shadow" onclick="checkout()">Charge</button>
+    </aside>
+  </div>
+
+  <script>
+      document.addEventListener('DOMContentLoaded', function() {
+        window.cart = {};
+        window.lastSaleId = null;
+
+        function formatMoney(v){ return `$${Number(v).toFixed(2)}`; }
+
+        function updateCartUI() {
+          const cartList = document.getElementById('cart-list');
+          const cartTotalEl = document.getElementById('cart-total');
+          const cartSubtotalEl = document.getElementById('cart-subtotal');
+          const cartTaxEl = document.getElementById('cart-tax');
+          const cartDiscountEl = document.getElementById('cart-discount');
+          const chargeBtn = document.getElementById('checkout-btn');
+
+          console.log('updateCartUI called');
+          console.log('cart contents:', JSON.stringify(window.cart));
+          console.log('Elements:', {cartList, cartTotalEl, cartSubtotalEl, cartTaxEl, cartDiscountEl, chargeBtn});
+
+          // Abort safely if DOM hasn't finished rendering these nodes
+          if (!cartList || !cartTotalEl || !cartSubtotalEl || !cartTaxEl || !cartDiscountEl || !chargeBtn) {
+            console.warn('One or more cart UI elements are missing');
+            return;
+          }
+
+          cartList.innerHTML = '';
+
+          let subtotal = 0; let cartEmpty = true;
+
+          for (const sku in window.cart) {
+            cartEmpty = false;
+            const item = window.cart[sku];
+            const priceNumber = Number(item.price) || 0;
+            const qtyNumber = Number(item.quantity) || 0;
+            const itemTotal = priceNumber * qtyNumber;
+            subtotal += itemTotal;
+
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-2 py-2 border-b border-gray-100';
+            const leftDiv = document.createElement('div');
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'font-medium text-gray-800';
+            nameDiv.textContent = item.name;
+            const qtyDiv = document.createElement('div');
+            qtyDiv.className = 'text-xs text-gray-500';
+            qtyDiv.textContent = `Qty: ${qtyNumber} • ${formatMoney(priceNumber)}`;
+            leftDiv.appendChild(nameDiv);
+            leftDiv.appendChild(qtyDiv);
+            const rightDiv = document.createElement('div');
+            rightDiv.className = 'font-semibold';
+            rightDiv.textContent = formatMoney(itemTotal);
+            row.appendChild(leftDiv);
+            row.appendChild(rightDiv);
+            cartList.appendChild(row);
+          }
+
+          if (cartEmpty) {
+            const p = document.createElement('p');
+            p.id = 'empty-cart-message';
+            p.className = 'text-gray-500 text-sm';
+            p.textContent = 'Your cart is empty.';
+            cartList.appendChild(p);
+          }
+
+          const discountRate = 0.05; const taxRate = 0.10;
+          const discountAmount = subtotal * discountRate;
+          const subAfterDiscount = subtotal - discountAmount;
+          const taxAmount = subAfterDiscount * taxRate;
+          const total = subAfterDiscount + taxAmount;
+
+          cartSubtotalEl.textContent = formatMoney(subtotal);
+          cartDiscountEl.textContent = formatMoney(discountAmount);
+          cartTaxEl.textContent = formatMoney(taxAmount);
+          cartTotalEl.textContent = formatMoney(total);
+          chargeBtn.textContent = 'Charge';
+        }
+
+        function addToCart(button) {
+          const sku = button.dataset.sku;
+          const name = button.dataset.name;
+          const price = parseFloat(button.dataset.price);
+          if (window.cart[sku]) { window.cart[sku].quantity += 1; }
+          else { window.cart[sku] = { sku, name, price: isNaN(price) ? 0 : price, quantity: 1 }; }
+          console.log('addToCart called, cart:', window.cart);
+          updateCartUI();
+        }
+        window.addToCart = addToCart;
+
+        function checkout() {
+          if (Object.keys(window.cart).length === 0) { alert('Cart is empty!'); return; }
+
+          const payload = { cart: Object.values(window.cart), payment_method: 'Card' };
+
+          fetch('/api/checkout/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+            .then(r => r.json())
+            .then(data => {
+              if (data.success) {
+                window.lastSaleId = data.sale_id;
+                // Pre-open a popup window to avoid blockers, then alert
+                const preWin = window.open('', '_blank', 'width=400,height=600');
+                alert(`Checkout successful! Total: ${formatMoney(data.total)}`);
+                window.cart = {};
+                updateCartUI();
+                // Auto open and print receipt (use pre-opened window if available)
+                showReceiptAndPrint(window.lastSaleId, preWin);
+              } else {
+                alert(`Checkout failed: ${data.message}`);
+              }
+            })
+            .catch(err => { console.error(err); alert('An error occurred during checkout.'); });
+        }
+        window.checkout = checkout;
+
+      // ----- Category Bar (from DB; fallback to products if empty) -----
+      const productCards = Array.from(document.querySelectorAll('.product-card'));
+
+      function selectCategory(category) {
+        // Toggle active state
+        document.querySelectorAll('#category-bar .chip').forEach(chip => {
+          const val = chip.getAttribute('data-category') || chip.textContent;
+          if (val === category) chip.classList.add('active');
+          else chip.classList.remove('active');
+        });
+
+        // Filter product cards
+        productCards.forEach(card => {
+          const c = (card.getAttribute('data-category') || '').trim();
+          const visible = category === 'All' || c === category;
+          card.style.display = visible ? '' : 'none';
+        });
+      }
+
+      function ensureCategoryChips() {
+        const bar = document.getElementById('category-bar');
+        const chips = bar ? bar.querySelectorAll('.chip') : [];
+        if (!bar) return;
+
+        // If only 'All' exists, build from product categories
+        if (chips.length <= 1) {
+          const set = new Set();
+          productCards.forEach(card => {
+            const c = (card.getAttribute('data-category') || '').trim();
+            if (c) set.add(c);
+          });
+          Array.from(set).sort((a,b)=>a.localeCompare(b)).forEach(cat => {
+            const btn = document.createElement('button');
+            btn.className = 'chip px-4 py-2 rounded-xl text-sm';
+            btn.setAttribute('data-category', cat);
+            btn.textContent = cat;
+            bar.appendChild(btn);
+          });
+        }
+      }
+
+      function wireCategoryBar() {
+        const bar = document.getElementById('category-bar');
+        if (!bar) return;
+        bar.querySelectorAll('.chip').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const val = btn.getAttribute('data-category') || btn.textContent;
+            selectCategory(val);
+          });
+        });
+      }
+
+      // Optional: search filter by product name
+      const searchInput = document.getElementById('search-input');
+      if (searchInput) {
+        searchInput.addEventListener('input', () => {
+          const q = searchInput.value.toLowerCase();
+          productCards.forEach(card => {
+            const name = (card.getAttribute('data-name') || '').toLowerCase();
+            card.style.opacity = name.includes(q) ? '1' : '0.35';
+          });
+        });
+      }
+
+      // ----- Receipt Auto-Print -----
+      function showReceiptAndPrint(saleId, preOpenedWindow) {
+        if (!saleId) return;
+        fetch(`/api/print-receipt/${saleId}/`)
+          .then(response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.json();
+          })
+          .then(data => {
+            if (data.error) { console.error('Receipt error:', data.error); return; }
+            const receiptHtml = generateReceiptHTML(data);
+            const w = preOpenedWindow && !preOpenedWindow.closed ? preOpenedWindow : window.open('', '_blank', 'width=400,height=600');
+            if (!w) { console.warn('Popup blocked; enable popups to auto-print.'); return; }
+            w.document.write(receiptHtml);
+            w.document.close();
+            // Give the window a moment to render, then print
+            setTimeout(() => { try { w.print(); } catch(e){} try { w.close(); } catch(e){} }, 500);
+          })
+          .catch(err => console.error('Auto-print error:', err));
+      }
+
+      function generateReceiptHTML(data) {
+        const items = (data.items || []).map(item => `
+          <tr>
+            <td>${item.name}</td>
+            <td>${item.quantity}</td>
+            <td>$${Number(item.price).toFixed(2)}</td>
+            <td>$${(Number(item.price) * Number(item.quantity)).toFixed(2)}</td>
+          </tr>
+        `).join('');
+
+        return `
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <title>Receipt</title>
+            <meta charset="utf-8" />
+            <style>
+              body { font-family: 'Courier New', monospace; font-size: 12px; margin: 0; padding: 20px; max-width: 300px; }
+              .header { text-align: center; margin-bottom: 16px; }
+              .store-name { font-size: 18px; font-weight: bold; margin-bottom: 4px; }
+              table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+              th, td { text-align: left; padding: 3px 0; }
+              th { border-bottom: 1px solid #000; }
+              .totals { border-top: 1px solid #000; padding-top: 8px; }
+              .total-row { font-weight: bold; font-size: 14px; }
+              .footer { text-align: center; margin-top: 14px; font-size: 10px; }
+              @media print { body { margin: 0; padding: 10px; } }
+            </style>
+          </head>
+          <body>
+            <div class="header">
+              <div class="store-name">🍴 N02221298Y</div>
+              <div>123 Main Street</div>
+              <div>City, State 12345</div>
+              <div>Phone: (555) 123-4567</div>
+            </div>
+
+            <div>
+              <div><strong>Receipt #:</strong> ${String(data.sale_id || '').substring(0,8)}</div>
+              <div><strong>Date:</strong> ${data.timestamp}</div>
+              <div><strong>Cashier:</strong> ${data.cashier}</div>
+              <div><strong>Payment:</strong> ${data.payment_method}</div>
+            </div>
+
+            <table>
+              <thead>
+                <tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr>
+              </thead>
+              <tbody>${items}</tbody>
+            </table>
+
+            <div class="totals">
+              <div>Subtotal: $${Number(data.subtotal||0).toFixed(2)}</div>
+              <div>Discount: -$${Number(data.discount||0).toFixed(2)}</div>
+              <div>Tax: $${Number(data.tax||0).toFixed(2)}</div>
+              <div class="total-row">TOTAL: $${Number(data.total||0).toFixed(2)}</div>
+            </div>
+
+            <div class="footer">Thank you for your business!</div>
+          </body>
+          </html>
+        `;
+      }
+
+      // Ensure DOM is ready before wiring and rendering cart UI
+      ensureCategoryChips();
+      wireCategoryBar();
+      updateCartUI();
+    });
+  </script>
+</body>
+</html>
